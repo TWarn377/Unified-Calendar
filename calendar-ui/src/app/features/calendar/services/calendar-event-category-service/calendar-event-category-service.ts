@@ -29,12 +29,16 @@ export class CalendarEventCategoryService {
    * @returns The category with the specified ID.
    */
   public getCategoryById(categoryId: number, source: ServiceDataSource = ServiceDataSource.Cache): Observable<CalendarEventCategory | null> { 
-    return source == ServiceDataSource.Cache ? 
-      new Observable<CalendarEventCategory | null>((subscriber) => {
-        subscriber.next(this.categories$.getValue().get(categoryId) ?? null);
-        subscriber.complete();
-      })
-      : this.fetchCategoryById(categoryId);
+    switch (source) {
+      case ServiceDataSource.Server:
+        return this.fetchCategoryById(categoryId);
+      case ServiceDataSource.Cache:
+      default:
+        return new Observable<CalendarEventCategory | null>((subscriber) => {
+          subscriber.next(this.categories$.getValue().get(categoryId) ?? null);
+          subscriber.complete();
+        });
+    }
   }
 
   /**
