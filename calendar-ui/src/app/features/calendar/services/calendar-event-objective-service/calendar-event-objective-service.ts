@@ -1,7 +1,10 @@
 import { Injectable } from '@angular/core';
-import { CalendarEventCategory, CalendarEventObjective } from '../../models/calendar-event.model';
-import { CALENDAR_OBJECTIVE_CATEGORY_MAP } from '../calendar-mock-data/calendar-mock-data';
+import { CalendarEventObjective } from '../../models/calendar-event.model';
 import { HttpClient } from '@angular/common/http';
+import { BehaviorSubject } from 'rxjs/internal/BehaviorSubject';
+import { Observable } from 'rxjs/internal/Observable';
+import ServiceDataSource from '../../enums/DataSource';
+import { tap } from 'rxjs/internal/operators/tap';
 
 @Injectable({
   providedIn: 'root'
@@ -13,7 +16,13 @@ export class CalendarEventObjectiveService {
    * Cached CalendarEventObjective objects.
    * This is an Array since the number of objectives is expected to be < 10.
    */
-  private objectives: Array<CalendarEventObjective> = new Array<CalendarEventObjective>();
+  private objectives: BehaviorSubject<Array<CalendarEventObjective>> = new BehaviorSubject<Array<CalendarEventObjective>>([]);
+
+  /**
+   * The currently selected Objective.
+   * If null, then all Objectives are selected.
+   */
+  public selectedObjective: BehaviorSubject<CalendarEventObjective | null> = new BehaviorSubject<CalendarEventObjective | null>(null);
 
   // #region Get Methods
   
@@ -22,13 +31,17 @@ export class CalendarEventObjectiveService {
    * @param isToFetchFromServer Override cache retrieval and update cache
    * @returns Returns an array of all accessible CalendarEventObjective objects
    */
-  public getAllObjectives(isToFetchFromServer: boolean): Array<CalendarEventObjective> {
-    let objectives = this.objectives;
-    if (isToFetchFromServer || !objectives || objectives.length === 0) {
-      objectives = this.fetchAllObjectives();
-     }
-
-    return this.objectives;
+  public getAllObjectives(source: ServiceDataSource = ServiceDataSource.Cache): Observable<Array<CalendarEventObjective>> {
+    switch (source) {
+      case ServiceDataSource.Server:
+        return this.fetchAllObjectives();
+      case ServiceDataSource.Cache:
+      default:
+        return new Observable<Array<CalendarEventObjective>>((subscriber) => {
+          subscriber.next(this.objectives.getValue());
+          subscriber.complete();
+        });
+    }
   }
 
   /**
@@ -38,13 +51,17 @@ export class CalendarEventObjectiveService {
    * @param isToFetchFromServer Override cache retrieval and update cache
    * @returns The CalendarEventObjective object if accessible, otherwise null
    */
-  public getObjectiveById(objectiveId: number, isToFetchFromServer: boolean): CalendarEventObjective | null { 
-    let objective = this.objectives.find(obj => obj.id === objectiveId);
-    if (isToFetchFromServer || !objective) {
-      objective = this.fetchObjectiveById(objectiveId) ?? undefined;
+  public getObjectiveById(objectiveId: number, source: ServiceDataSource = ServiceDataSource.Cache): Observable<CalendarEventObjective | null> { 
+    switch (source) {
+      case ServiceDataSource.Server:
+        return this.fetchObjectiveById(objectiveId);
+      case ServiceDataSource.Cache:
+      default:
+        return new Observable<CalendarEventObjective | null>((subscriber) => {
+          subscriber.next(this.objectives.getValue().find(obj => obj.id === objectiveId) || null);
+          subscriber.complete();
+        });
     }
-
-    return objective || null;
   }
 
   // @endregion Get Methods
@@ -57,26 +74,20 @@ export class CalendarEventObjectiveService {
    * @param objectiveId - The ID of the objective to fetch
    * @return The CalendarEventObjective object if found, otherwise null
    */
-  private fetchObjectiveById(objectiveId:number): CalendarEventObjective | null {
-    let objective: CalendarEventObjective | null = null;
-    this.http.get<CalendarEventObjective>(`/api/objective/${objectiveId}`).subscribe(
-        (data) => { objective = data;}
-      );
-
-    return objective;
+  private fetchObjectiveById(objectiveId:number): Observable<CalendarEventObjective | null> {
+    return this.http.get<CalendarEventObjective>(`/api/objective/${objectiveId}`).pipe(
+      tap((data: CalendarEventObjective) => { this.updateLocalObjectives([data]); })
+    );
   }
 
   /**
    * Fetches all objectives from the server
    * @returns An array of all accessible CalendarEventObjectives
    */
-  private fetchAllObjectives(): Array<CalendarEventObjective> {
-    let objectives: Array<CalendarEventObjective> = [];
-    this.http.get<Array<CalendarEventObjective>>(`/api/objective`).subscribe(
-        (data) => { objectives = data; }
-      );
-
-    return objectives;
+  private fetchAllObjectives(): Observable<Array<CalendarEventObjective>> {
+    return this.http.get<Array<CalendarEventObjective>>(`/api/objective`).pipe(
+      tap((data: Array<CalendarEventObjective>) => { this.updateLocalObjectives(data); })
+    );
   }
 
   // #endregion Fetch Methods 
@@ -88,20 +99,11 @@ export class CalendarEventObjectiveService {
    * @param objectiveToUpdate The Objective to update
    * @returns The updated objective if the update was successful, otherwise null
    */
-  private updateObjective(objective: CalendarEventObjective): CalendarEventObjective | null {
-    let updatedObjective: CalendarEventObjective | null = null;
-    this.http.put<CalendarEventObjective>(`/api/objective/${objective.id}`, objective).subscribe(
-      (data: CalendarEventObjective) => { updatedObjective = data; }
+  private updateObjective(objective: CalendarEventObjective): Observable<CalendarEventObjective | null> {
+    return this.http.put<CalendarEventObjective>(`/api/objective/${objective.id}`, objective).pipe(
+      tap((data: CalendarEventObjective) => { this.updateLocalObjectives([data]); })
     );
-
-    if (updatedObjective) {
-      this.updateLocalObjectives([updatedObjective]);
-    }
-
-    return updatedObjective;
   }
-
-
 
   // #endregion Update Methods
 
@@ -112,16 +114,10 @@ export class CalendarEventObjectiveService {
    * @param objectiveId The ID of the objective to delete
    * @returns A boolean indicating whether the deletion was a success
    */
-  private deleteObjective(objectiveId: number): boolean {
-    let isDeleted: boolean = false;
-
-    this.http.delete(`/api/objective/${objectiveId}`).subscribe(
-      () => { isDeleted = true; }
+  private deleteObjective(objectiveId: number): Observable<boolean> {
+    return this.http.delete(`/api/objective/${objectiveId}`).pipe(
+      tap((data: any) => { this.updateLocalObjectives(undefined, [objectiveId]); })
     );
-
-    this.updateLocalObjectives(undefined, [{ id: objectiveId, name: '', color: '' }]);
-
-    return isDeleted;
   }
 
   // #endregion Delete Methods
@@ -133,19 +129,20 @@ export class CalendarEventObjectiveService {
    * @param objectivesToAdd The objectives to add to the local cache by ID
    * @param objectivesToRemove The objectives to remove from the local cache by ID
    */
-  private updateLocalObjectives(objectivesToAdd?: Array<CalendarEventObjective>, objectivesToRemove?: Array<CalendarEventObjective>): void {
+  private updateLocalObjectives(objectivesToAdd?: Array<CalendarEventObjective>, objectivesToRemove?: Array<number>): void {
     const hasObjectivesToAdd: boolean = Boolean(objectivesToAdd && objectivesToAdd.length > 0);
     const hasObjectivesToRemove: boolean = Boolean(objectivesToRemove && objectivesToRemove.length > 0);
-    
-    if (hasObjectivesToAdd && !this.objectives) {
-      this.objectives = [...objectivesToAdd!];
+
+    // Base Case - if no local Objectives, we can only add
+    if (hasObjectivesToAdd && !this.objectives?.value) {
+      this.objectives.next([...(objectivesToAdd!)]);
       return;
     }
 
     if (hasObjectivesToAdd || hasObjectivesToRemove) {
-      this.objectives = this.objectives.reduce((acc, curObjective) => {
+      this.objectives.next(this.objectives.value.reduce((acc, curObjective) => {
         
-        const removedObjectiveIndex: number = objectivesToRemove?.findIndex(obj => obj.id === curObjective.id) ?? -1;
+        const removedObjectiveIndex: number = objectivesToRemove?.findIndex(objId => objId === curObjective.id) ?? -1;
         const updatedObjectiveIndex: number = objectivesToAdd?.findIndex(obj => obj.id === curObjective.id) ?? -1;
         
         if (hasObjectivesToRemove && 
@@ -162,7 +159,7 @@ export class CalendarEventObjectiveService {
         }
 
         return acc;
-      }, [] as Array<CalendarEventObjective>);
+      }, [] as Array<CalendarEventObjective>));
     }
   }
 
