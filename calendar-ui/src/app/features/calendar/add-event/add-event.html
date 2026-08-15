@@ -7,15 +7,15 @@
 
     <label appTailwindLabel for="objective">Objective</label>
     <select  formControlName="objective" placeholder="Objective">
-        @for(objective of eventObjectives; track objective.name) {
+        @for(objective of objectives; track objective.name) {
             <option [value]="objective.name">{{ objective.name }}</option>
         }
     </select>
 
     <label appTailwindLabel for="category">Category</label>
     <select  formControlName="category" placeholder="Category">
-        @for(category of eventObjectives[]; track objective.name) {
-            <option [value]="objective.name">{{ objective.name }}</option>
+        @for(category of categories; track category.name) {
+            <option [value]="category.name">{{ category.name }}</option>
         }
     </select>
 
