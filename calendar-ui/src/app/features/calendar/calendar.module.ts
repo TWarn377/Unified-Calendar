@@ -47,8 +47,6 @@ import { provideHttpClient } from "@angular/common/http";
     exports: [
         Calendar
     ],
-    providers: [
-        provideHttpClient()
-    ]
+    providers: []
 })
 export class CalendarModule {}
