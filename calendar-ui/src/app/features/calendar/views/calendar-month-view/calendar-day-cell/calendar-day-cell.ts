@@ -72,7 +72,7 @@ export class CalendarDayCell  implements OnChanges {
 
       return acc;
     }, []);
-    console.log("Event Objective Dots", newEventObjectiveDots);
+    
     this.eventObjectiveDots.set(newEventObjectiveDots);
   }
 }
