@@ -41,6 +41,31 @@ export class CalendarEventCategoryService {
     }
   }
 
+    /**
+   * Gets a category by its ID.
+   * @param categoryId The ID of the category to retrieve
+   * @param [source=ServiceDataSource.Cache] The source to retrieve the category. If external, the local cache will be updated.
+   * @returns The category with the specified ID.
+   */
+  public getCategoriesByIds(categoryIds: Array<number>, source: ServiceDataSource = ServiceDataSource.Cache): Observable<CalendarEventCategory[]> { 
+    switch (source) {
+      case ServiceDataSource.Server:
+        return this.fetchCategoriesByIds(categoryIds);
+      case ServiceDataSource.Cache:
+      default:
+        return new Observable<Array<CalendarEventCategory>>((subscriber) => {
+          const categoriesMap: Map<number, CalendarEventCategory> = this.categories$.getValue();
+          const categories: Array<CalendarEventCategory> = categoryIds.reduce<CalendarEventCategory[]>((acc, cur) => { 
+            const category = categoriesMap.get(cur);
+            if (category) { acc.push(category); }
+            return acc; }, []);
+          
+          subscriber.next(categories);
+          subscriber.complete();
+        });
+    }
+  }
+
   /**
    * Gets all categories associated with a specific objective.
    * @param objectiveId The ID of the objective to retrieve categories for
@@ -91,6 +116,11 @@ export class CalendarEventCategoryService {
   fetchCategoryById(categoryId: number): Observable<CalendarEventCategory | null> {
     return this.http.get<CalendarEventCategory>(`/api/categories/${categoryId}`).pipe(
       tap((category: CalendarEventCategory) => this.updateLocalCategories([category])));
+  }
+
+  fetchCategoriesByIds(categoryIds: Array<number>): Observable<Array<CalendarEventCategory>> {
+    return this.http.get<Array<CalendarEventCategory>>(`/api/categories?id=${categoryIds.join(',')}`).pipe(
+      tap((categories: Array<CalendarEventCategory>) => this.updateLocalCategories(categories)));
   }
 
   /**

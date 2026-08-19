@@ -16,7 +16,7 @@ export class CalendarEventObjectiveService {
    * Cached CalendarEventObjective objects.
    * This is an Array since the number of objectives is expected to be < 10.
    */
-  private objectives: BehaviorSubject<Array<CalendarEventObjective>> = new BehaviorSubject<Array<CalendarEventObjective>>([]);
+  private objectives$: BehaviorSubject<Array<CalendarEventObjective>> = new BehaviorSubject<Array<CalendarEventObjective>>([]);
 
   /**
    * The currently selected Objective.
@@ -38,7 +38,7 @@ export class CalendarEventObjectiveService {
       case ServiceDataSource.Cache:
       default:
         return new Observable<Array<CalendarEventObjective>>((subscriber) => {
-          subscriber.next(this.objectives.getValue());
+          subscriber.next(this.objectives$.getValue());
           subscriber.complete();
         });
     }
@@ -58,7 +58,27 @@ export class CalendarEventObjectiveService {
       case ServiceDataSource.Cache:
       default:
         return new Observable<CalendarEventObjective | null>((subscriber) => {
-          subscriber.next(this.objectives.getValue().find(obj => obj.id === objectiveId) || null);
+          subscriber.next(this.objectives$.getValue().find(obj => obj.id === objectiveId) || null);
+          subscriber.complete();
+        });
+    }
+  }
+
+  /**
+   * Gets Objective by their IDs.
+   * Utilizes the local cache first, unless isToFetchFromServer is true.
+   * @param objectiveIds The IDs of the objectives to retrieve
+   * @param isToFetchFromServer Override cache retrieval and update cache
+   * @returns The CalendarEventObjective object if accessible, otherwise null
+   */
+  public getObjectivesById(objectiveIds: Array<number>, source: ServiceDataSource = ServiceDataSource.Cache): Observable<CalendarEventObjective[]> { 
+    switch (source) {
+      case ServiceDataSource.Server:
+        return this.fetchObjectivesByIds(objectiveIds);
+      case ServiceDataSource.Cache:
+      default:
+        return new Observable<CalendarEventObjective[]>((subscriber) => {
+          subscriber.next(this.objectives$.getValue().filter(objective => objectiveIds.includes(objective.id)));
           subscriber.complete();
         });
     }
@@ -76,7 +96,13 @@ export class CalendarEventObjectiveService {
    */
   private fetchObjectiveById(objectiveId:number): Observable<CalendarEventObjective | null> {
     return this.http.get<CalendarEventObjective>(`/api/objective/${objectiveId}`).pipe(
-      tap((data: CalendarEventObjective) => { this.updateLocalObjectives([data]); })
+      tap((objective: CalendarEventObjective) => { this.updateLocalObjectives([objective]); })
+    );
+  }
+
+  private fetchObjectivesByIds(objectiveIds: Array<number>): Observable<Array<CalendarEventObjective>> {
+    return this.http.get<Array<CalendarEventObjective>>(`api/objective?ids=${objectiveIds.join(',')}`).pipe(
+      tap((objectives: Array<CalendarEventObjective>) => { this.updateLocalObjectives(objectives) })
     );
   }
 
@@ -134,13 +160,13 @@ export class CalendarEventObjectiveService {
     const hasObjectivesToRemove: boolean = Boolean(objectivesToRemove && objectivesToRemove.length > 0);
 
     // Base Case - if no local Objectives, we can only add
-    if (hasObjectivesToAdd && !this.objectives?.value) {
-      this.objectives.next([...(objectivesToAdd!)]);
+    if (hasObjectivesToAdd && !this.objectives$?.value) {
+      this.objectives$.next([...(objectivesToAdd!)]);
       return;
     }
 
     if (hasObjectivesToAdd || hasObjectivesToRemove) {
-      this.objectives.next(this.objectives.value.reduce((acc, curObjective) => {
+      this.objectives$.next(this.objectives$.value.reduce((acc, curObjective) => {
         
         const removedObjectiveIndex: number = objectivesToRemove?.findIndex(objId => objId === curObjective.id) ?? -1;
         const updatedObjectiveIndex: number = objectivesToAdd?.findIndex(obj => obj.id === curObjective.id) ?? -1;
