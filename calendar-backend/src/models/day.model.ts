@@ -1,4 +1,4 @@
-export interface Day {
+export default interface Day {
     id: number;
     date: Date;
     isHoliday: boolean;

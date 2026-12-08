@@ -1,6 +1,6 @@
-import type { Day } from "./day.model.ts";
+import type Day from "./day.model.ts";
 
-export interface Week {
+export default interface Week {
     index: number;
     month: number;
     year: number;

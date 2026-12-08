@@ -1,10 +1,8 @@
-import type { Category } from "./category.model.ts";
+import type MutableModel from "./BaseModels/mutable-model.model.ts";
+import type Category from "./category.model.ts";
 
-export interface Event {
-    id: number;
+export default interface Event extends MutableModel {
     title: string;
-    createdOn?: Date;
-    updatedOn?: Date;
     categoryIds: number[];
     categories?: Category[];
     startDate: Date;

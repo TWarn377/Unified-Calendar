@@ -1,4 +1,4 @@
-import type { Objective } from "../models/objective.model.ts";
+import type Objective from "../models/objective.model.ts";
 import type { ObjectiveDrizzleRepository } from "../repositories/drizzle/objective.repository.drizzle.ts";
 
 export class ObjectiveService {
